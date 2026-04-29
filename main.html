@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Countdown</title>
+<style>
+  :root{font-family:system-ui,Arial,Helvetica,sans-serif}
+  body{margin:0;background:#fff;color:#111}
+  .wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
+  .count{display:flex;gap:8px;align-items:center;justify-content:center;font-size:20px}
+  .unit{padding:8px 12px;background:#111;color:#fff;border-radius:6px;min-width:48px;text-align:center}
+  .label{font-size:11px;color:#444;text-align:center;margin-top:4px}
+  #message{margin-top:8px;font-size:13px;color:#007700}
+</style>
+</head>
+<body>
+<div class="wrap" id="root">
+  <div id="count" class="count" aria-live="polite"></div>
+  <div id="message" role="status" aria-atomic="true"></div>
+</div>
+
+<script>
+(function(){
+  const params = new URLSearchParams(location.search);
+  const qEnd = params.get('end');
+  const qSec = params.get('seconds');
+  let target;
+
+  if(qSec && !isNaN(Number(qSec))){
+    target = new Date(Date.now() + Number(qSec)*1000);
+  } else if(qEnd){
+    const parsed = new Date(qEnd);
+    if(!isNaN(parsed)) target = parsed;
+  }
+  if(!target) target = new Date(Date.now() + 3600*1000); // default 1 hour
+
+  const countEl = document.getElementById('count');
+  const msgEl = document.getElementById('message');
+
+  function pad(n){ return String(Math.max(0,Math.floor(n))).padStart(2,'0'); }
+  function resize(){
+    const h = document.documentElement.scrollHeight;
+    // for iframe auto-resize
+    try{ parent.postMessage({ type:'countdown.resize', height: h }, '*'); }catch(e){}
+  }
+
+  function update(){
+    const diff = Math.floor((target - new Date())/1000);
+    if(diff <= 0){
+      countEl.innerHTML = '<div class="unit">00</div><div style="padding-left:8px">Time up</div>';
+      msgEl.textContent = 'Finished';
+      try{ parent.postMessage({ type:'countdown.finished' }, '*'); }catch(e){}
+      clearInterval(timer);
+      resize();
+      return;
+    }
+    const days = Math.floor(diff / 86400);
+    const hours = Math.floor((diff % 86400) / 3600);
+    const mins = Math.floor((diff % 3600) / 60);
+    const secs = diff % 60;
+    const parts = [];
+    if(days>0) parts.push('<div><div class="unit">'+pad(days)+'</div><div class="label">days</div></div>');
+    parts.push('<div><div class="unit">'+pad(hours)+'</div><div class="label">hrs</div></div>');
+    parts.push('<div><div class="unit">'+pad(mins)+'</div><div class="label">mins</div></div>');
+    parts.push('<div><div class="unit">'+pad(secs)+'</div><div class="label">secs</div></div>');
+    countEl.innerHTML = parts.join('');
+    msgEl.textContent = '';
+    resize();
+  }
+
+  update();
+  const timer = setInterval(update, 1000);
+
+  // allow parent to request remaining seconds
+  window.addEventListener('message', (e)=>{
+    const d = e.data || {};
+    if(d && d.type === 'countdown.getRemaining'){
+      const remaining = Math.max(0, Math.floor((target - new Date())/1000));
+      try{ e.source.postMessage({ type:'countdown.remaining', remaining }, e.origin || '*'); }catch(e){}
+    }
+  }, false);
+})();
+</script>
